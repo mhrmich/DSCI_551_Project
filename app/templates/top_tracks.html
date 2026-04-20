@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Top 20 Tracks Overall</h2>
+<p>Most played tracks across all users. This query aggregates 500,000+ listen events.</p>
+
+<table>
+    <thead>
+        <tr><th>#</th><th>Title</th><th>Artist</th><th>Genre</th><th>Plays</th></tr>
+    </thead>
+    <tbody>
+        {% for t in tracks %}
+        <tr>
+            <td>{{ loop.index }}</td>
+            <td>{{ t.title }}</td>
+            <td>{{ t.artist }}</td>
+            <td>{{ t.genre or '—' }}</td>
+            <td>{{ t.plays }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<br>
+<div class="callout callout-warning">
+    This query always performs a <strong>sequential scan</strong> — no index can eliminate
+    a full GROUP BY across all rows. See the query plan on the
+    <a href="/explain?query_type=top_tracks">EXPLAIN ANALYZE page</a>.
+</div>
+{% endblock %}

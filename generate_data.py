@@ -27,9 +27,9 @@ from datetime import datetime, timedelta
 from faker import Faker
 
 # ── Configuration ──────────────────────────────────────────────────────────────
-NUM_USERS   = 1_000
-NUM_TRACKS  = 5_000   # should match the number of liked songs imported
-NUM_LISTENS = 500_000
+NUM_USERS   = 1000 # number of synthetic users to generate
+NUM_TRACKS  = 5000 # roughly the number of like songs that I imported from Spotify
+NUM_LISTENS = 500000 # number of synthetic listen events to generate
 
 # "Power users" (top 10% of users) generate this share of all listens:
 POWER_USER_SHARE = 0.60
@@ -37,10 +37,11 @@ POWER_USER_SHARE = 0.60
 POPULAR_TRACK_SHARE = 0.70
 
 # Listen events are spread over this many days of history
-HISTORY_DAYS = 365
+HISTORY_DAYS = 50
 
 PLAY_SOURCES = ["search", "playlist", "radio", "artist_page", "album_page", "home"]
 
+# location of the data directory relative to this script
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 # ───────────────────────────────────────────────────────────────────────────────
 
@@ -50,10 +51,10 @@ def build_weighted_ids(n: int, popular_share: float, popular_fraction: float = 0
     Returns a weight list so that the top (popular_fraction) of IDs
     account for popular_share of total probability mass.
     """
-    cutoff = max(1, int(n * popular_fraction))
-    high_w = popular_share / cutoff
-    low_w  = (1 - popular_share) / max(1, n - cutoff)
-    return [high_w if i < cutoff else low_w for i in range(n)]
+    cutoff = max(1, int(n * popular_fraction))  # number of power users (users with the highest share of listening events)
+    high_w = popular_share / cutoff  # this is the weight for each power user (the proportion of listening events that each power user accounts for)
+    low_w  = (1 - popular_share) / max(1, n - cutoff)  # this is the weight for each non-power user
+    return [high_w if i < cutoff else low_w for i in range(n)]  
 
 
 def random_timestamp(start: datetime, end: datetime) -> datetime:
@@ -62,6 +63,9 @@ def random_timestamp(start: datetime, end: datetime) -> datetime:
 
 
 def generate_users(fake: Faker, n: int) -> list[dict]:
+    '''
+    Uses Faker to generate synthetic user data. Each user has a username, email
+    '''
     print(f"  Generating {n:,} users...")
     users = []
     start = datetime(2020, 1, 1)
@@ -76,14 +80,20 @@ def generate_users(fake: Faker, n: int) -> list[dict]:
 
 
 def generate_listens(n: int, num_users: int, num_tracks: int) -> list[dict]:
+    '''
+    Generates synthetic listen events based on weighted distributions for users and tracks.
+    '''
     print(f"  Generating {n:,} listen events (this may take ~30 seconds)...")
 
+    # Create weighted distributions for users and tracks using the build_weighted_ids function
     user_weights  = build_weighted_ids(num_users,  POWER_USER_SHARE,    0.10)
     track_weights = build_weighted_ids(num_tracks, POPULAR_TRACK_SHARE, 0.15)
 
+    # Randomly sample user IDs and track IDs according to the weighted distributions
     user_ids  = random.choices(range(1, num_users  + 1), weights=user_weights,  k=n)
     track_ids = random.choices(range(1, num_tracks + 1), weights=track_weights, k=n)
 
+    # Create the start and end of the time range that the listening events will be distributed across.
     history_start = datetime.now() - timedelta(days=HISTORY_DAYS)
     history_end   = datetime.now()
 

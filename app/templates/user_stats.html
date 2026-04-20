@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Stats &mdash; {{ user.username }}</h2>
+<p>
+    User ID: <strong>{{ user.user_id }}</strong> &nbsp;|&nbsp;
+    Total plays: <strong>{{ total }}</strong> &nbsp;|&nbsp;
+    <a href="/user/{{ user.user_id }}/recent">Recent Listens</a>
+</p>
+
+<h3>Top 10 Artists</h3>
+{% if top_artists %}
+<table>
+    <thead><tr><th>#</th><th>Artist</th><th>Plays</th></tr></thead>
+    <tbody>
+        {% for a in top_artists %}
+        <tr>
+            <td>{{ loop.index }}</td>
+            <td>{{ a.artist }}</td>
+            <td>{{ a.plays }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p>No data.</p>
+{% endif %}
+
+<h3>Top 10 Tracks</h3>
+{% if top_tracks %}
+<table>
+    <thead><tr><th>#</th><th>Title</th><th>Artist</th><th>Plays</th></tr></thead>
+    <tbody>
+        {% for t in top_tracks %}
+        <tr>
+            <td>{{ loop.index }}</td>
+            <td>{{ t.title }}</td>
+            <td>{{ t.artist }}</td>
+            <td>{{ t.plays }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p>No data.</p>
+{% endif %}
+{% endblock %}

@@ -54,13 +54,15 @@ DB_CONFIG = {
 
 PLAY_SOURCES = ["search", "playlist", "radio", "artist_page", "album_page", "home"]
 
-# Maximum pages to fetch from recently played (50 tracks per page)
+# Maximum pages to fetch from recently played (Spotify returns 50 tracks per page, so this limits us to 500 tracks per run)
 MAX_PAGES = 10
 # ───────────────────────────────────────────────────────────────────────────────
 
 
 def spotify_client() -> spotipy.Spotify:
-    """Creates the authenticated Spotify API client."""
+    """
+    Creates the authenticated Spotify API client using spotipy
+    """
     auth = SpotifyOAuth(
         client_id=os.getenv("SPOTIFY_CLIENT_ID"),
         client_secret=os.getenv("SPOTIFY_CLIENT_SECRET"),
@@ -73,6 +75,9 @@ def spotify_client() -> spotipy.Spotify:
 
 
 def db_conn():
+    """
+    Establishes and returns a connection to the PostgreSQL databse using psycopg2
+    """
     try:
         return psycopg2.connect(**DB_CONFIG)
     except psycopg2.OperationalError as e:
@@ -81,22 +86,23 @@ def db_conn():
         raise SystemExit(1)
 
 
-# ── Spotify data fetching ──────────────────────────────────────────────────────
-
 def fetch_recently_played(sp: spotipy.Spotify, after_ts: datetime | None = None) -> list[dict]:
     """
     Paginates through recently played tracks using Spotify's before cursor.
     Returns all available items up to MAX_PAGES * 50 entries.
     If after_ts is given, stops fetching once items older than that are reached.
 
-    Each item has the shape:
+    Each item has the structure:
         { "track": <track_obj>, "played_at": "2024-01-01T12:00:00Z" }
     """
+
+    # If after_ts is provided, the function only fetches tracks that were played after that timestamp, allowing for incremental updates on subsequent runs.
     if after_ts:
         print(f"  Fetching recently played after {after_ts.strftime('%Y-%m-%d %H:%M:%S')} UTC...")
     else:
         print(f"  Fetching recently played (up to {MAX_PAGES} pages × 50 tracks)...")
 
+    # We accumulate all items across pages in this list. Each item is a dict containing a Spotify track object and its played_at timestamp.
     all_items: list[dict] = []
 
     # First page — optionally filtered by after_ts
@@ -115,7 +121,7 @@ def fetch_recently_played(sp: spotipy.Spotify, after_ts: datetime | None = None)
     # Subsequent pages — use the `before` cursor to walk backwards in time
     for page in range(2, MAX_PAGES + 1):
         cursors = results.get("cursors") or {}
-        before  = cursors.get("before")
+        before  = cursors.get("before")  # Spotify uses a "before" cursor for pagination in recently played, which is a timestamp
         if not before or not page_items:
             break  # no more history available
 

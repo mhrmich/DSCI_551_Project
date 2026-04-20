@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Recent Listens &mdash; {{ user.username }}</h2>
+<p>
+    User ID: <strong>{{ user.user_id }}</strong> &nbsp;|&nbsp;
+    Email: {{ user.email }} &nbsp;|&nbsp;
+    <a href="/user/{{ user.user_id }}/stats">View Stats</a>
+</p>
+
+{% if listens %}
+<table>
+    <thead>
+        <tr>
+            <th>#</th>
+            <th>Title</th>
+            <th>Artist</th>
+            <th>Album</th>
+            <th>Played At</th>
+            <th>Source</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for l in listens %}
+        <tr>
+            <td>{{ loop.index }}</td>
+            <td>{{ l.title }}</td>
+            <td>{{ l.artist }}</td>
+            <td>{{ l.album or '—' }}</td>
+            <td>{{ l.played_at.strftime('%Y-%m-%d %H:%M') }}</td>
+            <td>{{ l.play_source }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<br>
+<div class="callout">
+    This query runs: <code>SELECT ... FROM listens WHERE user_id = {{ user.user_id }} ORDER BY played_at DESC LIMIT 20</code><br>
+    See how PostgreSQL executes it on the <a href="/explain?query_type=recent_listens">EXPLAIN ANALYZE page</a>.
+</div>
+
+{% else %}
+<p>No listen events found for this user.</p>
+{% endif %}
+{% endblock %}

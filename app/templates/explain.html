@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>EXPLAIN ANALYZE &mdash; Query Planner Demo</h2>
+<p>
+    This page demonstrates how PostgreSQL's cost-based query planner changes its
+    execution strategy based on whether a B-tree index exists. Create or drop
+    indexes below, then run EXPLAIN ANALYZE to observe the difference.
+</p>
+
+<!-- Index Status -->
+<h3>Index Status</h3>
+<table style="width: auto; min-width: 600px;">
+    <thead>
+        <tr><th>Index</th><th>Definition</th><th>Status</th><th>Action</th></tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td><code>idx_listens_user_time</code></td>
+            <td><code>listens(user_id, played_at DESC)</code></td>
+            <td>
+                {% if idx_status['idx_listens_user_time'] %}
+                <span class="badge badge-green">EXISTS</span>
+                {% else %}
+                <span class="badge badge-red">DOES NOT EXIST</span>
+                {% endif %}
+            </td>
+            <td>
+                <form method="post" action="/index/toggle" style="display:inline">
+                    <input type="hidden" name="index_name" value="idx_listens_user_time">
+                    <input type="hidden" name="query_type" value="{{ query_type }}">
+                    <button class="btn {% if idx_status['idx_listens_user_time'] %}btn-danger{% else %}btn-primary{% endif %}">
+                        {% if idx_status['idx_listens_user_time'] %}Drop{% else %}Create{% endif %}
+                    </button>
+                </form>
+            </td>
+        </tr>
+        <tr>
+            <td><code>idx_listens_track</code></td>
+            <td><code>listens(track_id)</code></td>
+            <td>
+                {% if idx_status['idx_listens_track'] %}
+                <span class="badge badge-green">EXISTS</span>
+                {% else %}
+                <span class="badge badge-red">DOES NOT EXIST</span>
+                {% endif %}
+            </td>
+            <td>
+                <form method="post" action="/index/toggle" style="display:inline">
+                    <input type="hidden" name="index_name" value="idx_listens_track">
+                    <input type="hidden" name="query_type" value="{{ query_type }}">
+                    <button class="btn {% if idx_status['idx_listens_track'] %}btn-danger{% else %}btn-primary{% endif %}">
+                        {% if idx_status['idx_listens_track'] %}Drop{% else %}Create{% endif %}
+                    </button>
+                </form>
+            </td>
+        </tr>
+    </tbody>
+</table>
+
+<hr>
+
+<!-- Query selector and EXPLAIN form -->
+<h3>Run EXPLAIN ANALYZE</h3>
+<form method="post">
+    <label><strong>Query:</strong></label>&nbsp;
+    <select name="query_type" onchange="this.form.submit()">
+        {% for key, q in queries.items() %}
+        <option value="{{ key }}" {% if key == query_type %}selected{% endif %}>
+            {{ q.label }}
+        </option>
+        {% endfor %}
+    </select>
+
+    <br><br>
+    <div class="callout">{{ selected.description }}</div>
+
+    {% if selected.needs_user %}
+    <label><strong>User ID:</strong>
+        <input type="number" name="user_id" value="{{ user_id }}" min="1" style="width: 90px">
+    </label>
+    &nbsp;<small>Try IDs 1–100 for power users with many listens.</small>
+    {% elif selected.needs_track %}
+    <label><strong>Track ID:</strong>
+        <input type="number" name="track_id" value="{{ track_id }}" min="1" style="width: 90px">
+    </label>
+    {% endif %}
+
+    <br><br>
+    <strong>SQL:</strong>
+    <pre style="background:#f8f8f8; color:#333; border:1px solid #ddd;">{{ selected.sql }}</pre>
+
+    <button type="submit" name="run_explain" value="1" class="btn btn-primary">
+        Run EXPLAIN ANALYZE
+    </button>
+</form>
+
+<!-- Query plan output -->
+{% if plan %}
+<hr>
+<h3>Query Plan</h3>
+<pre>{{ plan | join('\n') }}</pre>
+
+{% set plan_text = plan | join(' ') %}
+{% if 'Index Scan' in plan_text or 'Index Only Scan' in plan_text %}
+<div class="callout">
+    <strong>Planner chose: Index Scan</strong><br>
+    PostgreSQL traversed the B-tree index to locate matching rows directly,
+    avoiding a full table scan. For the <em>recent_listens</em> query, the
+    composite index on <code>(user_id, played_at DESC)</code> means rows are
+    already in the correct sort order at the leaf level — no separate Sort
+    node is needed.
+</div>
+{% elif 'Seq Scan' in plan_text %}
+<div class="callout callout-warning">
+    <strong>Planner chose: Sequential Scan</strong><br>
+    PostgreSQL scanned every row in the listens table.
+    {% if not idx_status[selected.index_name] and selected.index_name %}
+    The relevant index (<code>{{ selected.index_name }}</code>) does not exist.
+    Create it above and re-run to see the planner switch to an Index Scan.
+    {% elif selected.index_name is none %}
+    This query aggregates all rows — no index can avoid a full scan for a
+    global GROUP BY with no selective filter.
+    {% else %}
+    The table may be too small for the planner to prefer an index, or statistics
+    need updating (<code>ANALYZE listens;</code>).
+    {% endif %}
+</div>
+{% endif %}
+{% endif %}
+
+{% endblock %}
