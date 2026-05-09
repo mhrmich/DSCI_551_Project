@@ -26,4 +26,9 @@
     a full GROUP BY across all rows. See the query plan on the
     <a href="/explain?query_type=top_tracks">EXPLAIN ANALYZE page</a>.
 </div>
+
+<br>
+<div class="callout">
+    This query runs: <code>SELECT t.title, t.artist, t.genre, COUNT(*) AS plays FROM listens l JOIN tracks t USING (track_id) GROUP BY t.track_id, t.title, t.artist, t.genre ORDER BY plays DESC LIMIT 20</code>
+</div>
 {% endblock %}

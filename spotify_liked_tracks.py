@@ -1,10 +1,19 @@
 """
-spotify_liked_tracks.py — Import all liked/saved Spotify tracks into PostgreSQL
+spotify_liked_tracks.py -- (OPTIONAL) Import liked Spotify tracks into PostgreSQL
 DSCI 551 | Music Analytics | Matthew Hrmich
 
-Fetches every track from your Spotify Liked Songs library (up to 5000+)
-and inserts them into the tracks table. Run this BEFORE generate_data.py
-so that synthetic listen events reference real song names.
+OPTIONAL ENRICHMENT SCRIPT. The standalone synthetic pipeline
+(generate_data.py + load_data.py) does not require this script -- it is
+provided for users who want their tracks table populated with real
+Spotify songs from their own Liked Songs library instead of synthetic ones.
+
+Requirements:
+    - SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET set in .env
+    - The redirect URI http://127.0.0.1:8888/callback added in your
+      Spotify Developer Dashboard app
+
+If you run this script, run it BEFORE generate_data.py so that the
+generated listen events reference your real track IDs.
 
 Usage:
     python spotify_liked_tracks.py           # import all liked songs
@@ -20,13 +29,12 @@ import spotipy
 from dotenv import load_dotenv
 from spotipy.oauth2 import SpotifyOAuth
 
-load_dotenv()
+# Load .env from the project root (the directory this script lives in).
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
-# ── Spotify OAuth ──────────────────────────────────────────────────────────────
-SCOPES       = "user-library-read"  # scope needed to read user's liked/saved tracks
-REDIRECT_URI = "http://127.0.0.1:8888/callback" # Spotify requires a redirect URI
+SCOPES       = "user-library-read"
+REDIRECT_URI = "http://127.0.0.1:8888/callback"
 
-# ── Database connection ────────────────────────────────────────────────────────
 DB_CONFIG = {
     "host":     os.getenv("PGHOST",     "localhost"),
     "port":     os.getenv("PGPORT",     "5432"),
@@ -35,16 +43,10 @@ DB_CONFIG = {
     "dbname":   os.getenv("PGDATABASE", "music_analytics"),
 }
 
-BATCH_SIZE = 50   # Spotify won't return more than 50 tracks per API call, so we have to paginate through results
-# ───────────────────────────────────────────────────────────────────────────────
+BATCH_SIZE = 50
 
 
-def spotify_client() -> spotipy.Spotify:
-    '''
-    Authenticates with Spotify using spotipy and returns a Spotify client instance.
-    Uses the SpotifyOAuth flow, which will open a browser window for the user to log in and authorize the app. The access token is cached in .spotify_token_cache for future runs.
-    We use spotipy to simplify the process of making API calls to Spotify
-    '''
+def spotify_client():
     auth = SpotifyOAuth(
         client_id=os.getenv("SPOTIFY_CLIENT_ID"),
         client_secret=os.getenv("SPOTIFY_CLIENT_SECRET"),
@@ -57,63 +59,45 @@ def spotify_client() -> spotipy.Spotify:
 
 
 def db_conn():
-    '''
-    Establishes and returns a connection to the PostgreSQL database using psycopg2.
-    This is used in main() to create a cursor to execute SQL commands.
-    '''
     try:
-        return psycopg2.connect(**DB_CONFIG)  # Unpack the DB_CONFIG dictionary into keyword arguments
+        return psycopg2.connect(**DB_CONFIG)
     except psycopg2.OperationalError as e:
         print(f"\nERROR: Could not connect to PostgreSQL.\n{e}")
         raise SystemExit(1)
 
 
-def fetch_all_liked_tracks(sp: spotipy.Spotify) -> list[dict]:
-    """
-    Paginates through the entire Liked Songs library using offset-based
-    pagination. Returns a list of Spotify track objects.
-    """
-    all_tracks: list[dict] = []  # each item will be a Spotify track object (dict) as returned by the API  
+def fetch_all_liked_tracks(sp):
+    """Paginate through Liked Songs and return all track objects."""
+    all_tracks = []
     offset = 0
 
-    # First call to get total count
     result = sp.current_user_saved_tracks(limit=BATCH_SIZE, offset=0)
     total  = result["total"]
     print(f"  Your library has {total:,} liked songs. Fetching...")
 
-    # Loop through pages of results until all liked songs have been fetched
     while True:
         items = result.get("items", [])
-
-        # Break the loop if there are no more liked songs to fetch (or if the library is empty)
         if not items:
             break
 
-        # Each item in the "items" list is a dict with a "track" key that contains the 
         for item in items:
             t = item.get("track")
-            if t and t.get("id"):  # only consider tracks with a valid Spotify ID (skips local files or unavailable tracks)
+            if t and t.get("id"):
                 all_tracks.append(t)
 
-        # update the offset for the next page of results and print progress
         offset += len(items)
         print(f"  Fetched {offset:,} / {total:,}", end="\r")
-
-        # Break the loop if all tracks have been fetched
         if offset >= total:
             break
 
-        time.sleep(0.05)  # Small delay to avoid hitting Spotify rate limits
+        time.sleep(0.05)
         result = sp.current_user_saved_tracks(limit=BATCH_SIZE, offset=offset)
 
-    print(f"\n  Done — {len(all_tracks):,} tracks retrieved")
+    print(f"\n  Done -- {len(all_tracks):,} tracks retrieved")
     return all_tracks
 
 
-def track_row(t: dict) -> tuple:
-    """
-    Convert a Spotify track object to a DB insert tuple.
-    """
+def track_row(t):
     artist = t["artists"][0]["name"] if t.get("artists") else "Unknown"
     album  = t.get("album", {}).get("name", "") or ""
     title  = t.get("name", "Unknown") or "Unknown"
@@ -127,32 +111,26 @@ def track_row(t: dict) -> tuple:
 
 
 def main():
-    reset_mode = "--reset" in sys.argv # if --reset flag is provided, we will clear the tracks table before importing new tracks
+    reset_mode = "--reset" in sys.argv
 
-    # Authenticate with Spotify and create a client instance using our spotify_client() function to make API calls 
     print("=== Spotify Authentication ===")
     sp = spotify_client()
-    print(f"  Authenticated.\n")
+    print("  Authenticated.\n")
 
-    # Fetch all liked songs from the user's Spotify library using our fetch_all_liked_tracks() function
     print("=== Fetching Liked Songs ===")
     tracks = fetch_all_liked_tracks(sp)
 
-    # Create a connection to the PostgreSQL database using our db_conn() function and insert fetched tracks into the tracks table. We check for duplicates by title+artist to avoid inserting the same track multiple times if the script is run more than once without --reset.
     print("\n=== Writing to PostgreSQL ===")
     conn = db_conn()
     conn.autocommit = False
     cur  = conn.cursor()
 
     try:
-
-        # If reset_mode is enabled, we truncate the tracks table, which also cascades to clear the listens table due to the foreign key constraint. This allows us to start fresh if we want to re-import tracks
         if reset_mode:
-            print("  --reset: clearing tracks table (this also clears listens via CASCADE).")
+            print("  --reset: clearing tracks table (also clears listens via CASCADE).")
             cur.execute("TRUNCATE tracks RESTART IDENTITY CASCADE;")
             conn.commit()
 
-        # Check how many tracks are already in the table
         cur.execute("SELECT COUNT(*) FROM tracks;")
         existing_count = cur.fetchone()[0]
         if existing_count > 0 and not reset_mode:
@@ -162,8 +140,6 @@ def main():
         skipped  = 0
         for t in tracks:
             row = track_row(t)
-
-            # Check if a track with the same title and artist already exists in the database to avoid duplicates
             cur.execute(
                 "SELECT 1 FROM tracks WHERE title = %s AND artist = %s LIMIT 1",
                 (row[0], row[1]),
@@ -172,7 +148,6 @@ def main():
                 skipped += 1
                 continue
 
-            # Insert the track into the database
             cur.execute(
                 """
                 INSERT INTO tracks (title, artist, album, duration_ms, genre)
@@ -182,7 +157,7 @@ def main():
             )
             inserted += 1
 
-        conn.commit() # commit all inserts at once after the loop
+        conn.commit()
 
         cur.execute("SELECT COUNT(*) FROM tracks;")
         total = cur.fetchone()[0]
@@ -190,7 +165,7 @@ def main():
         print(f"  Inserted : {inserted:,} new tracks")
         print(f"  Skipped  : {skipped:,} already existed")
         print(f"  Total    : {total:,} tracks in DB")
-        print(f"\nDone! Run generate_data.py next to generate synthetic users and listens.")
+        print("\nDone! Run generate_data.py next to generate synthetic users and listens.")
 
     except Exception as e:
         conn.rollback()

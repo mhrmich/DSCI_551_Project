@@ -43,4 +43,12 @@
 {% else %}
 <p>No data.</p>
 {% endif %}
+
+<br>
+<div class="callout">
+    These queries run:<br>
+    <code>SELECT t.artist, COUNT(*) ... FROM listens l JOIN tracks t USING (track_id) WHERE l.user_id = {{ user.user_id }} GROUP BY t.artist ORDER BY plays DESC LIMIT 10</code><br>
+    <code>SELECT t.title, t.artist, COUNT(*) ... FROM listens l JOIN tracks t USING (track_id) WHERE l.user_id = {{ user.user_id }} GROUP BY t.title, t.artist ORDER BY plays DESC LIMIT 10</code><br>
+    See how PostgreSQL executes a user query on the <a href="/explain?query_type=recent_listens">EXPLAIN ANALYZE page</a>.
+</div>
 {% endblock %}

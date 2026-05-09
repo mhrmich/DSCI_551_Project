@@ -28,7 +28,7 @@
                 <form method="post" action="/index/toggle" style="display:inline">
                     <input type="hidden" name="index_name" value="idx_listens_user_time">
                     <input type="hidden" name="query_type" value="{{ query_type }}">
-                    <button class="btn {% if idx_status['idx_listens_user_time'] %}btn-danger{% else %}btn-primary{% endif %}">
+                    <button class="btn {% if idx_status['idx_listens_user_time'] %}btn-danger{% else %}btn-secondary{% endif %}">
                         {% if idx_status['idx_listens_user_time'] %}Drop{% else %}Create{% endif %}
                     </button>
                 </form>
@@ -48,7 +48,7 @@
                 <form method="post" action="/index/toggle" style="display:inline">
                     <input type="hidden" name="index_name" value="idx_listens_track">
                     <input type="hidden" name="query_type" value="{{ query_type }}">
-                    <button class="btn {% if idx_status['idx_listens_track'] %}btn-danger{% else %}btn-primary{% endif %}">
+                    <button class="btn {% if idx_status['idx_listens_track'] %}btn-danger{% else %}btn-secondary{% endif %}">
                         {% if idx_status['idx_listens_track'] %}Drop{% else %}Create{% endif %}
                     </button>
                 </form>
@@ -78,7 +78,6 @@
     <label><strong>User ID:</strong>
         <input type="number" name="user_id" value="{{ user_id }}" min="1" style="width: 90px">
     </label>
-    &nbsp;<small>Try IDs 1–100 for power users with many listens.</small>
     {% elif selected.needs_track %}
     <label><strong>Track ID:</strong>
         <input type="number" name="track_id" value="{{ track_id }}" min="1" style="width: 90px">
@@ -89,7 +88,7 @@
     <strong>SQL:</strong>
     <pre style="background:#f8f8f8; color:#333; border:1px solid #ddd;">{{ selected.sql }}</pre>
 
-    <button type="submit" name="run_explain" value="1" class="btn btn-primary">
+    <button type="submit" name="run_explain" value="1" class="btn btn-secondary">
         Run EXPLAIN ANALYZE
     </button>
 </form>

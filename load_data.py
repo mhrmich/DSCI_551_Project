@@ -2,19 +2,33 @@
 load_data.py — Load generated CSVs into PostgreSQL
 DSCI 551 | Music Analytics | Matthew Hrmich
 
+Bulk-loads the three CSVs produced by generate_data.py into the
+music_analytics database, in foreign-key order:
+    users.csv   ->  users
+    tracks.csv  ->  tracks    (only loaded if the table is empty)
+    listens.csv ->  listens
+
 Uses PostgreSQL's COPY command (via psycopg2) for fast bulk loading.
-Expects the schema to already be applied:
-    psql -U postgres -d music_analytics -f sql/schema.sql
+
+Prerequisites:
+    1. Database created:    psql -U postgres -c "CREATE DATABASE music_analytics;"
+    2. Schema applied:      psql -U postgres -d music_analytics -f schema.sql
+    3. Data generated:      python generate_data.py
+    4. .env file present with PG* connection variables (see .env.example)
 
 Run from the project root:
-    python scripts/load_data.py
+    python load_data.py
 """
 
 import os
 import time
-import psycopg2
 
-# ── Database connection ────────────────────────────────────────────────────────
+import psycopg2
+from dotenv import load_dotenv
+
+# Load .env from the project root (the directory this script lives in).
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+
 DB_CONFIG = {
     "host":     os.getenv("PGHOST",     "localhost"),
     "port":     os.getenv("PGPORT",     "5432"),
@@ -24,21 +38,19 @@ DB_CONFIG = {
 }
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
-# ───────────────────────────────────────────────────────────────────────────────
 
 
 def get_conn():
     try:
-        conn = psycopg2.connect(**DB_CONFIG)
-        return conn
+        return psycopg2.connect(**DB_CONFIG)
     except psycopg2.OperationalError as e:
         print(f"\nERROR: Could not connect to PostgreSQL.\n{e}")
-        print("\nMake sure PostgreSQL is running and your credentials are correct.")
-        print("You can set env vars: PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE")
+        print("\nMake sure PostgreSQL is running and your .env credentials are correct.")
+        print("Required env vars: PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE")
         raise SystemExit(1)
 
 
-def copy_csv(cur, table: str, csv_path: str, columns: list[str]) -> None:
+def copy_csv(cur, table, csv_path, columns):
     abs_path = os.path.abspath(csv_path)
     if not os.path.exists(abs_path):
         print(f"  ERROR: {abs_path} not found. Run generate_data.py first.")
@@ -57,24 +69,55 @@ def copy_csv(cur, table: str, csv_path: str, columns: list[str]) -> None:
     print(f"  Loaded {count:,} rows into {table}  ({elapsed:.1f}s)")
 
 
+def table_row_count(cur, table):
+    cur.execute(f"SELECT COUNT(*) FROM {table}")
+    return cur.fetchone()[0]
+
+
 def main():
     print("=== Loading data into PostgreSQL ===")
+    print(f"  host={DB_CONFIG['host']}  db={DB_CONFIG['dbname']}  user={DB_CONFIG['user']}\n")
+
     conn = get_conn()
     conn.autocommit = False
     cur = conn.cursor()
 
     try:
-        # Tracks are already loaded via spotify_liked_tracks.py — skip here.
-        # Load in FK order: users → listens
-        copy_csv(cur, "users",   os.path.join(DATA_DIR, "users.csv"),
-                 ["username", "email", "created_at"])
+        # users -- always load
+        copy_csv(
+            cur, "users",
+            os.path.join(DATA_DIR, "users.csv"),
+            ["username", "email", "created_at"],
+        )
 
-        copy_csv(cur, "listens", os.path.join(DATA_DIR, "listens.csv"),
-                 ["user_id", "track_id", "played_at", "play_source"])
+        # tracks -- only load if the table is empty
+        if table_row_count(cur, "tracks") == 0:
+            copy_csv(
+                cur, "tracks",
+                os.path.join(DATA_DIR, "tracks.csv"),
+                ["title", "artist", "album", "duration_ms", "genre"],
+            )
+        else:
+            existing = table_row_count(cur, "tracks")
+            print(
+                f"  tracks table already has {existing:,} rows -- "
+                f"skipping. (TRUNCATE the table to force a reload.)"
+            )
+
+        # listens -- always load
+        copy_csv(
+            cur, "listens",
+            os.path.join(DATA_DIR, "listens.csv"),
+            ["user_id", "track_id", "played_at", "play_source"],
+        )
+
+        # Refresh planner statistics
+        print("  Running ANALYZE to refresh planner statistics...")
+        cur.execute("ANALYZE users; ANALYZE tracks; ANALYZE listens;")
 
         conn.commit()
         print("\nAll data loaded successfully.")
-        print("Next step: python app/app.py")
+        print("Next step: python app/app.py  (then open http://localhost:5000)")
 
     except Exception as e:
         conn.rollback()

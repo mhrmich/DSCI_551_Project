@@ -35,7 +35,7 @@
 
 <br>
 <div class="callout">
-    This query runs: <code>SELECT ... FROM listens WHERE user_id = {{ user.user_id }} ORDER BY played_at DESC LIMIT 20</code><br>
+    This query runs: <code>SELECT t.title, t.artist, t.album, l.played_at, l.play_source FROM listens l JOIN tracks t USING (track_id) WHERE l.user_id = {{ user.user_id }} ORDER BY l.played_at DESC LIMIT 20</code><br>
     See how PostgreSQL executes it on the <a href="/explain?query_type=recent_listens">EXPLAIN ANALYZE page</a>.
 </div>
 

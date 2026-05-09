@@ -1,13 +1,12 @@
 {% extends "base.html" %}
 {% block content %}
 <h2>Music Analytics</h2>
-<p>PostgreSQL B-tree Indexing &amp; Query Planner Demo &mdash; DSCI 551</p>
 
 <h3>Look Up a User</h3>
 <div>
     <input type="number" id="uid" placeholder="User ID" min="1" style="width: 120px">
     &nbsp;
-    <button class="btn btn-primary" onclick="nav('recent')">Recent Listens</button>
+    <button class="btn btn-green" onclick="nav('recent')">Recent Listens</button>
     &nbsp;
     <button class="btn btn-secondary" onclick="nav('stats')">Stats</button>
 </div>
@@ -22,18 +21,4 @@ document.getElementById('uid').addEventListener('keydown', function(e) {
 });
 </script>
 
-<br>
-<div class="callout">
-    <strong>Demo tip:</strong> Try user IDs 1–100 for power users (many listens),
-    or higher IDs for casual users. Your Spotify user is the highest-numbered user.
-    Navigate to <a href="/explain">EXPLAIN ANALYZE</a> to observe how the query planner
-    changes strategy when a B-tree index is created or dropped.
-</div>
-
-<h3>Quick Links</h3>
-<ul>
-    <li><a href="/analytics/top_tracks">Top 20 most played tracks across all users</a></li>
-    <li><a href="/explain">EXPLAIN ANALYZE — index vs sequential scan demo</a></li>
-    <li><a href="/explain?query_type=top_tracks">EXPLAIN — aggregation (always a sequential scan)</a></li>
-</ul>
 {% endblock %}
